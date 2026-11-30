@@ -111,6 +111,9 @@ namespace KRAB.UI
 		private float pendingPickerScroll = -1f;
 		private KrabNode pickerTarget;
 		private int pickerPort;
+		// The operator feeding pickerTarget:pickerPort when the picker was opened from its
+		// name: choosing another operator then changes it in place instead of replacing it.
+		private KrabNode pickerReplacing;
 		// Non-null while TargetField picks a part+field for a brand-new Part Field
 		// source: pickerTarget:pickerPort then name the CONSUMER port, unlike
 		// StartPartPick(output) where pickerTarget is the node being retargeted.
@@ -666,6 +669,8 @@ namespace KRAB.UI
 			errorNodes.Clear();
 			warnNodes.Clear();
 			issues.AddRange(Graph.Validate());
+			// Frozen terms already show faint in the tree; the issue is for the log only.
+			issues.RemoveAll(issue => issue.code == "portFrozen");
 			// Graph.Validate() is scene-agnostic (it also runs from KrabGraphSelfTest with
 			// no vessel loaded), so live part/field resolution can't live there. This is a
 			// UI-only addition.
@@ -1234,13 +1239,22 @@ namespace KRAB.UI
 			return isGroup ? KrabUi.Tan : KrabUi.Text;
 		}
 
-		private void BuildTreeRow(Transform parent, KrabNode node, int depth, KrabNode parentGroup, int port)
+		/// <summary>
+		/// One tree row plus, for an operator, its inputs. <paramref name="inFrozenBranch"/>
+		/// is set below a frozen term (a port past its parent's fixed arity): the whole
+		/// branch draws faint and inert, with ✕ only on the frozen row itself, so it comes
+		/// back intact if the parent's operator covers that port again.
+		/// </summary>
+		private void BuildTreeRow(Transform parent, KrabNode node, int depth, KrabNode parentGroup, int port,
+			bool inFrozenBranch = false)
 		{
 			if (depth > MaxTreeDepth)
 			{
 				return;
 			}
 			bool isGroup = node.IsKnown && node.Info.kind == NodeKind.Operator;
+			bool frozenRoot = !inFrozenBranch && parentGroup != null && KrabGraphEdits.IsFrozenPort(parentGroup, port);
+			bool frozen = inFrozenBranch || frozenRoot;
 
 			GameObject row = KrabUi.Go("Row", parent);
 			KrabUi.Horizontal(row, 0, 6f);
@@ -1249,31 +1263,33 @@ namespace KRAB.UI
 			{
 				KrabUi.Size(KrabUi.Go("Indent", row.transform), depth * 18f, 4f);
 			}
-			// Cycle button goes BEFORE the variable-width name label, in a fixed-width
-			// slot, so it doesn't shift on screen as the operator name changes length
-			// while clicking through several options in a row.
-			if (isGroup && KrabGraphEdits.CompatibleOperators(Graph, node).Count > 0)
-			{
-				Button cycleButton = KrabUi.IconButton(row.transform, "↻",
-					() => Mutate(() => KrabGraphEdits.CycleOperator(Graph, node)), KrabUi.TanDim, 18f);
-				KrabUi.Tooltip(cycleButton.gameObject, "#LOC_KRAB_tip_cycleOperator");
-			}
-			else if (isGroup)
-			{
-				KrabUi.Size(KrabUi.Go("CycleSpacer", row.transform), 18f, 4f);
-			}
 
 			bool isSource = node.IsKnown && node.Info.kind == NodeKind.Source;
-			if (isSource && parentGroup != null)
+			if (frozen)
 			{
-				// Source leaves: name + selection open the grouped source picker.
+				Text name = KrabUi.Label(row.transform,
+					(isSource ? NodeLabel(node) : NodeName(node)) + (showNodeIds ? IdSuffix(node) : ""), 12,
+					KrabUi.Faint, TextAnchor.MiddleLeft, isGroup ? FontStyle.Bold : FontStyle.Normal);
+				KrabUi.Size(name.gameObject, -1f, 21f);
+				KrabUi.Tooltip(name.gameObject, Loc("#LOC_KRAB_tip_frozenTerm") + "\n" + NodeFullLabel(node));
+			}
+			else if ((isSource || isGroup) && parentGroup != null)
+			{
+				// Name opens the grouped picker on the parent's port: a leaf is replaced,
+				// an operator is changed in place when another operator is chosen.
 				KrabNode capturedParent = parentGroup;
 				int capturedSlot = port;
-				Button sourceButton = KrabUi.TextButton(row.transform,
-					NodeLabel(node) + (showNodeIds ? IdSuffix(node) : "") + " ▾",
-					() => OpenSourcePicker(capturedParent, capturedSlot),
-					KrabUi.Inset, NodeColor(node, false), 12, 0f, 20f);
-				KrabUi.Tooltip(sourceButton.gameObject, NodeFullLabel(node));
+				KrabNode replacing = isGroup ? node : null;
+				Button nameButton = KrabUi.TextButton(row.transform,
+					(isSource ? NodeLabel(node) : NodeName(node)) + (showNodeIds ? IdSuffix(node) : "") + " ▾",
+					() => OpenSourcePicker(capturedParent, capturedSlot, replacing),
+					KrabUi.Inset, NodeColor(node, isGroup), 12, 0f, 20f);
+				if (isGroup)
+				{
+					nameButton.GetComponentInChildren<Text>().fontStyle = FontStyle.Bold;
+				}
+				KrabUi.Tooltip(nameButton.gameObject, isSource ? NodeFullLabel(node)
+					: Loc("#LOC_KRAB_tip_node_" + node.Info.name) + "\n" + Loc("#LOC_KRAB_tip_changeOperator"));
 			}
 			else
 			{
@@ -1287,25 +1303,33 @@ namespace KRAB.UI
 				}
 			}
 
-			BuildParamFields(row.transform, node);
+			if (!frozen)
+			{
+				BuildParamFields(row.transform, node);
+			}
 
 			KrabUi.Spacer(row.transform);
-			Text value = KrabUi.Label(row.transform, "—", 12, KrabUi.Malachite, TextAnchor.MiddleRight);
+			Text value = KrabUi.Label(row.transform, "—", 12, frozen ? KrabUi.Faint : KrabUi.Malachite,
+				TextAnchor.MiddleRight);
 			KrabUi.Size(value.gameObject, 74f, 21f);
-			AddValueBinding(node, value);
+			if (!frozen)
+			{
+				AddValueBinding(node, value);
+			}
 
-			// Every row is removable: a dynamic group's term closes its port, a fixed
-			// port (output root, Remap input...) falls back to a DEFAULT 0. The 18px slot
-			// is reserved either way, or the value column loses its vertical alignment.
-			if (parentGroup != null && parentGroup.IsKnown)
+			// Every live row is removable: a dynamic group's term closes its port, a fixed
+			// port (output root, Remap input...) falls back to a DEFAULT 0, a frozen term
+			// goes with its whole branch. Rows inside a frozen branch keep only the slot:
+			// the 18px are reserved either way, or the value column loses its alignment.
+			if (parentGroup != null && parentGroup.IsKnown && !inFrozenBranch)
 			{
 				int capturedPort = port;
 				KrabNode capturedGroup = parentGroup;
-				bool dynamic = parentGroup.Info.HasDynamicInputs;
+				bool closesPort = parentGroup.Info.HasDynamicInputs || frozenRoot;
 				Button removeTermButton = KrabUi.IconButton(row.transform, "✕",
 					() => Mutate(() =>
 					{
-						if (dynamic)
+						if (closesPort)
 						{
 							KrabGraphEdits.RemoveTerm(Graph, capturedGroup, capturedPort);
 						}
@@ -1316,7 +1340,8 @@ namespace KRAB.UI
 					}),
 					KrabUi.Danger, 18f);
 				KrabUi.Tooltip(removeTermButton.gameObject,
-					dynamic ? "#LOC_KRAB_tip_removeTerm" : "#LOC_KRAB_tip_clearTerm");
+					frozenRoot ? "#LOC_KRAB_tip_removeFrozen"
+						: closesPort ? "#LOC_KRAB_tip_removeTerm" : "#LOC_KRAB_tip_clearTerm");
 			}
 			else
 			{
@@ -1327,20 +1352,20 @@ namespace KRAB.UI
 			{
 				return;
 			}
-			int ports = KrabGraphEdits.CountInputPorts(Graph, node);
+			int ports = KrabGraphEdits.CountDrawnPorts(Graph, node);
 			for (int p = 0; p < ports; p++)
 			{
 				KrabNode upstream = UpstreamAt(node, p);
 				if (upstream != null)
 				{
-					BuildTreeRow(parent, upstream, depth + 1, node, p);
+					BuildTreeRow(parent, upstream, depth + 1, node, p, frozen);
 				}
 				else
 				{
-					BuildDefaultRow(parent, node, p, depth + 1);
+					BuildDefaultRow(parent, node, p, depth + 1, frozen);
 				}
 			}
-			if (node.Info.HasDynamicInputs)
+			if (node.Info.HasDynamicInputs && !frozen)
 			{
 				GameObject addRow = KrabUi.Go("AddRow", parent);
 				KrabUi.Horizontal(addRow, 0, 6f);
@@ -1355,7 +1380,7 @@ namespace KRAB.UI
 			}
 		}
 
-		private void BuildDefaultRow(Transform parent, KrabNode node, int port, int depth)
+		private void BuildDefaultRow(Transform parent, KrabNode node, int port, int depth, bool inFrozenBranch = false)
 		{
 			defaultByPort.TryGetValue(node.id + ":" + port, out KrabPortDefault def);
 			GameObject row = KrabUi.Go("Default", parent);
@@ -1369,6 +1394,21 @@ namespace KRAB.UI
 			string currentValue = def != null ? def.value.ToString(CultureInfo.InvariantCulture) : "0";
 			string nodeId = node.id;
 			int capturedPort = port;
+			bool frozenRoot = !inFrozenBranch && KrabGraphEdits.IsFrozenPort(node, port);
+			if (inFrozenBranch || frozenRoot)
+			{
+				// A frozen DEFAULT: read-only, removable only where the frozen port starts.
+				Text frozenValue = KrabUi.Label(row.transform, currentValue, 11, KrabUi.Faint);
+				KrabUi.Tooltip(frozenValue.gameObject, "#LOC_KRAB_tip_frozenTerm");
+				if (frozenRoot)
+				{
+					KrabUi.Spacer(row.transform);
+					Button remove = KrabUi.IconButton(row.transform, "✕",
+						() => Mutate(() => KrabGraphEdits.RemoveTerm(Graph, node, capturedPort)), KrabUi.Danger, 18f);
+					KrabUi.Tooltip(remove.gameObject, "#LOC_KRAB_tip_removeFrozen");
+				}
+				return;
+			}
 			KrabUi.Field(row.transform, currentValue, 52f, text =>
 			{
 				string sanitized = SanitizeNumber(text);
@@ -1769,11 +1809,12 @@ namespace KRAB.UI
 
 		// --------------------------------------------------------------- pickers
 
-		private void OpenSourcePicker(KrabNode target, int port)
+		private void OpenSourcePicker(KrabNode target, int port, KrabNode replacing = null)
 		{
 			pickerKind = PickerKind.Source;
 			pickerTarget = target;
 			pickerPort = port;
+			pickerReplacing = replacing;
 			RebuildContent();
 		}
 
@@ -2062,6 +2103,7 @@ namespace KRAB.UI
 			pickerKind = PickerKind.None;
 			pickingPart = false;
 			pickerTarget = null;
+			pickerReplacing = null;
 			pickerNewSourceSubtype = null;
 			pickedPart = null;
 			pendingPickPart = null;
@@ -2178,7 +2220,9 @@ namespace KRAB.UI
 		{
 			RectTransform panel = KrabUi.Bordered("SourcePicker", contentHost, KrabUi.Panel, KrabUi.Line);
 			KrabUi.Vertical(panel.gameObject, 9, 6f);
-			KrabUi.Label(panel, Loc("#LOC_KRAB_ui_pickSource"), 10, KrabUi.TanDim);
+			KrabUi.Label(panel, pickerReplacing != null
+				? Localizer.Format("#LOC_KRAB_ui_pickReplace", NodeName(pickerReplacing))
+				: Loc("#LOC_KRAB_ui_pickSource"), 10, KrabUi.TanDim);
 			RectTransform list = ResizableList(panel);
 
 			sourcePickerList = list;
@@ -2281,8 +2325,10 @@ namespace KRAB.UI
 			foreach (SubtypeInfo info in KrabSubtypes.OperatorsIn(family))
 			{
 				string captured = info.name;
+				bool current = pickerReplacing != null && pickerReplacing.subtypeName == captured;
 				Button button = KrabUi.TextButton(grid, NodeDisplay(captured),
-					() => ApplyNewOperator(captured), KrabUi.Panel2, KrabUi.Text, 11, 0f, 22f);
+					() => ApplyNewOperator(captured), current ? KrabUi.Inset : KrabUi.Panel2,
+					current ? KrabUi.Tan : KrabUi.Text, 11, 0f, 22f);
 				KrabUi.Tooltip(button.gameObject, "#LOC_KRAB_tip_node_" + captured);
 			}
 		}
@@ -2418,7 +2464,20 @@ namespace KRAB.UI
 		{
 			KrabNode target = pickerTarget;
 			int port = pickerPort;
+			KrabNode replacing = pickerReplacing;
 			ClearPickerState();
+			if (replacing != null && Graph.Nodes.Contains(replacing))
+			{
+				// Opened from an operator's name: change it in place, terms kept (and
+				// frozen past a fixed arity). Same operator chosen = nothing to do.
+				if (replacing.subtypeName == subtype)
+				{
+					RebuildContent();
+					return;
+				}
+				Mutate(() => KrabGraphEdits.ChangeOperator(Graph, replacing, subtype));
+				return;
+			}
 			Mutate(() => KrabGraphEdits.ReplaceTermWithOperator(Graph, target, port, subtype));
 		}
 

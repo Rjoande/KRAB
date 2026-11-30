@@ -36,52 +36,57 @@ namespace KRAB.Graph
 		}
 
 		/// <summary>
-		/// Operators whose arity matches the given term count, in registry order, current
-		/// subtype included if it fits. CompatibleOperators strips the current one;
-		/// CycleOperator needs its position to advance from it.
+		/// A frozen port is one past a fixed-arity node's inputs that still carries a link
+		/// or DEFAULT, left over from an operator change (WeightedSum of 3 -> Min). The
+		/// evaluator ignores it; it comes back to life if the node changes to an operator
+		/// whose arity covers it again.
 		/// </summary>
-		private static List<string> ArityMatches(int terms)
+		public static bool IsFrozenPort(KrabNode node, int port)
 		{
-			List<string> result = new List<string>();
-			foreach (SubtypeInfo info in KrabSubtypes.Operators())
-			{
-				string name = info.name;
-				bool fits = info.HasDynamicInputs ? terms >= info.MinInputs : info.fixedInputs == terms;
-				if (fits)
-				{
-					result.Add(name);
-				}
-			}
-			return result;
-		}
-
-		/// <summary>Operators the group can switch to given its current term count.</summary>
-		public static List<string> CompatibleOperators(KrabGraph graph, KrabNode group)
-		{
-			List<string> result = ArityMatches(CountInputPorts(graph, group));
-			result.Remove(group.subtypeName);
-			return result;
+			return node.IsKnown && !node.Info.HasDynamicInputs && port >= node.Info.fixedInputs;
 		}
 
 		/// <summary>
-		/// Switch a group's operator to the next arity-compatible one, advancing from
-		/// the current subtype's position and wrapping around. A group left below its
-		/// own minimum arity is absent from the list, so it lands on the first match.
+		/// Ports the tree draws: the active ones plus any frozen port still wired. Equal
+		/// to CountInputPorts except on a fixed-arity node holding frozen terms.
 		/// </summary>
-		public static bool CycleOperator(KrabGraph graph, KrabNode group)
+		public static int CountDrawnPorts(KrabGraph graph, KrabNode node)
 		{
-			List<string> candidates = ArityMatches(CountInputPorts(graph, group));
-			if (candidates.Count == 0)
+			int count = CountInputPorts(graph, node);
+			if (!node.IsKnown || node.Info.HasDynamicInputs)
 			{
-				return false; // nothing at all fits this arity (shouldn't normally happen)
+				return count;
 			}
-			int index = candidates.IndexOf(group.subtypeName); // -1 when group.subtypeName no longer fits
-			string next = candidates[(index + 1) % candidates.Count];
-			if (next == group.subtypeName)
+			foreach (KrabLink link in graph.Links)
 			{
-				return false; // current is the only arity match: nothing to switch to
+				if (link.toId == node.id && link.toPort + 1 > count)
+				{
+					count = link.toPort + 1;
+				}
 			}
-			group.SetSubtype(next);
+			foreach (KrabPortDefault def in graph.Defaults)
+			{
+				if (def.nodeId == node.id && def.port + 1 > count)
+				{
+					count = def.port + 1;
+				}
+			}
+			return count;
+		}
+
+		/// <summary>
+		/// Change an operator in place: same id, links, DEFAULTs, weights and params (the
+		/// round-trip policy of SetSubtype). Terms past a fixed arity freeze rather than
+		/// being dropped; required ports still empty get Constant(0) placeholders.
+		/// </summary>
+		public static bool ChangeOperator(KrabGraph graph, KrabNode node, string subtype)
+		{
+			if (node.subtypeName == subtype)
+			{
+				return false;
+			}
+			node.SetSubtype(subtype);
+			FillRequiredPorts(graph, node);
 			return true;
 		}
 
@@ -112,16 +117,24 @@ namespace KRAB.Graph
 		}
 
 		/// <summary>
-		/// Fills a brand-new node's required ports (0..N-1) with Constant(0) placeholders,
-		/// by explicit index rather than AddTerm: CountInputPorts on a fixed-arity node
-		/// always returns its fixed arity, so it cannot mean "the next empty slot".
+		/// Fills a node's empty required ports with Constant(0) placeholders, by explicit
+		/// index rather than AddTerm: CountInputPorts on a fixed-arity node always returns
+		/// its fixed arity, so it cannot mean "the next empty slot". On a dynamic node the
+		/// range also covers gaps below its highest wired port (validation wants them
+		/// contiguous). Ports already holding a link or a DEFAULT are left alone.
 		/// </summary>
 		private static void FillRequiredPorts(KrabGraph graph, KrabNode node)
 		{
 			SubtypeInfo info = node.Info;
-			int neededPorts = info != null ? (info.HasDynamicInputs ? info.MinInputs : info.fixedInputs) : 1;
+			int neededPorts = info == null ? 1
+				: info.HasDynamicInputs ? System.Math.Max(info.MinInputs, CountInputPorts(graph, node))
+				: info.fixedInputs;
 			for (int p = 0; p < neededPorts; p++)
 			{
+				if (graph.FindLinkTo(node.id, p) != null || graph.FindDefault(node.id, p) != null)
+				{
+					continue;
+				}
 				KrabNode placeholder = KrabNode.Create(graph.NewNodeId(), "Constant");
 				placeholder.SetParam("value", 0f);
 				graph.AddNode(placeholder);
@@ -130,9 +143,9 @@ namespace KRAB.Graph
 		}
 
 		/// <summary>
-		/// Remove the term at a port of a dynamic group: unlink, prune the upstream
-		/// subtree when it feeds nothing else, close the port gap (validation requires
-		/// contiguity) and compact the weights list accordingly.
+		/// Remove the term at a port of a dynamic group, or a frozen term of a fixed one:
+		/// unlink, prune the upstream subtree when it feeds nothing else, close the port
+		/// gap (validation requires contiguity) and compact the weights list accordingly.
 		/// </summary>
 		public static void RemoveTerm(KrabGraph graph, KrabNode group, int port)
 		{
@@ -333,8 +346,25 @@ namespace KRAB.Graph
 			{
 				return false;
 			}
-			ClearPort(graph, target, port);
+			// Link first, prune after: the reused node may sit inside the subtree being
+			// replaced (an operator swapped for one of its own inputs), and pruning that
+			// subtree first would delete it.
+			KrabLink old = graph.FindLinkTo(target.id, port);
+			if (old != null)
+			{
+				graph.Links.Remove(old);
+			}
+			KrabPortDefault def = graph.FindDefault(target.id, port);
+			if (def != null)
+			{
+				graph.Defaults.Remove(def);
+			}
 			graph.AddLink(existing.id, target.id, port);
+			KrabNode oldUpstream = old != null ? graph.FindNode(old.fromId) : null;
+			if (oldUpstream != null)
+			{
+				PruneIfOrphan(graph, oldUpstream);
+			}
 			return true;
 		}
 

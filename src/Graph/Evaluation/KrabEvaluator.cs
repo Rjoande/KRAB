@@ -157,6 +157,7 @@ namespace KRAB.Graph.Evaluation
 				}
 			}
 
+			DisableUnreachable(runtimeByDefinition);
 			evaluator.ordered = TopologicalOrder(graph, runtimeByDefinition);
 
 			for (int i = 0; i < evaluator.ordered.Length; i++)
@@ -169,6 +170,43 @@ namespace KRAB.Graph.Evaluation
 			}
 			failReason = null;
 			return evaluator;
+		}
+
+		/// <summary>
+		/// Disables every node no output reaches through its wired inputs. Bindings only
+		/// exist for ports within arity, so a branch hanging off a frozen port drops out
+		/// (a frozen Part Field stops its per-frame reflection) and its stateful nodes
+		/// restart from reset when a later recompile brings it back.
+		/// </summary>
+		private static void DisableUnreachable(Dictionary<KrabNode, RuntimeNode> runtimeByDefinition)
+		{
+			HashSet<RuntimeNode> reached = new HashSet<RuntimeNode>();
+			Stack<RuntimeNode> frontier = new Stack<RuntimeNode>();
+			foreach (KeyValuePair<KrabNode, RuntimeNode> pair in runtimeByDefinition)
+			{
+				if (pair.Key.IsKnown && pair.Key.Info.kind == NodeKind.Output && reached.Add(pair.Value))
+				{
+					frontier.Push(pair.Value);
+				}
+			}
+			while (frontier.Count > 0)
+			{
+				InputBinding[] inputs = frontier.Pop().Inputs;
+				for (int i = 0; i < inputs.Length; i++)
+				{
+					if (inputs[i].upstream != null && reached.Add(inputs[i].upstream))
+					{
+						frontier.Push(inputs[i].upstream);
+					}
+				}
+			}
+			foreach (RuntimeNode runtime in runtimeByDefinition.Values)
+			{
+				if (!reached.Contains(runtime))
+				{
+					runtime.Enabled = false;
+				}
+			}
 		}
 
 		private static RuntimeNode[] TopologicalOrder(KrabGraph graph, Dictionary<KrabNode, RuntimeNode> runtimeByDefinition)
@@ -289,7 +327,10 @@ namespace KRAB.Graph.Evaluation
 			}
 			for (int i = 0; i < partFields.Count; i++)
 			{
-				partFields[i].ResolveTarget(vessel);
+				if (partFields[i].Enabled) // frozen or orphan: never read, so never resolved
+				{
+					partFields[i].ResolveTarget(vessel);
+				}
 			}
 		}
 

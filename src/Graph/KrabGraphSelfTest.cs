@@ -15,9 +15,54 @@ namespace KRAB.Graph
 			bool pass = true;
 			pass &= TestValidGraphRoundTrip(log);
 			pass &= TestInvalidGraphDiagnostics(log);
+			pass &= TestFrozenTerms(log);
 			log.Append(pass ? "RESULT: PASS" : "RESULT: FAIL");
 			report = log.ToString();
 			return pass;
+		}
+
+		/// <summary>Operator change in place: WeightedSum(3) -> Min freezes the third term,
+		/// back to WeightedSum revives it, ✕ on a frozen term closes its port.</summary>
+		private static bool TestFrozenTerms(StringBuilder log)
+		{
+			KrabGraph graph = new KrabGraph();
+			KrabNode output = KrabGraphEdits.AddOutput(graph, true);
+			KrabNode group = KrabGraphEdits.ConnectNewGroup(graph, output, 0);
+			KrabGraphEdits.AddTerm(graph, group);
+			KrabGraphEdits.AddTerm(graph, group);
+			bool pass = true;
+
+			KrabGraphEdits.ChangeOperator(graph, group, "Min");
+			List<ValidationIssue> issues = graph.Validate();
+			pass &= Check(log, Has(issues, "portFrozen", IssueSeverity.Info) && !HasErrors(issues),
+				"WeightedSum(3) -> Min freezes port 2 without errors", Join(issues));
+			pass &= Check(log, graph.Links.Count == 4 && KrabGraphEdits.CountDrawnPorts(graph, group) == 3,
+				"frozen term keeps its link and is still drawn", graph.Links.Count.ToString());
+
+			KrabGraphEdits.ChangeOperator(graph, group, "WeightedSum");
+			issues = graph.Validate();
+			pass &= Check(log, !Has(issues, "portFrozen", IssueSeverity.Info) && !HasErrors(issues)
+				&& KrabGraphEdits.CountInputPorts(graph, group) == 3,
+				"back to WeightedSum revives the third term", Join(issues));
+
+			KrabGraphEdits.ChangeOperator(graph, group, "Abs");
+			KrabGraphEdits.RemoveTerm(graph, group, 1);
+			issues = graph.Validate();
+			pass &= Check(log, graph.Links.Count == 3 && KrabGraphEdits.CountDrawnPorts(graph, group) == 2
+				&& !HasErrors(issues), "removing a frozen term compacts the frozen ports", Join(issues));
+			return pass;
+		}
+
+		private static bool HasErrors(List<ValidationIssue> issues)
+		{
+			foreach (ValidationIssue issue in issues)
+			{
+				if (issue.severity == IssueSeverity.Error)
+				{
+					return true;
+				}
+			}
+			return false;
 		}
 
 		private static bool TestValidGraphRoundTrip(StringBuilder log)

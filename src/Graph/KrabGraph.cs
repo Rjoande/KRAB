@@ -378,6 +378,21 @@ namespace KRAB.Graph
 				else
 				{
 					expected = n.Info.fixedInputs;
+					// Ports past a fixed arity are frozen (left by an operator change):
+					// ignored by the evaluator, reported for diagnosis only.
+					if (occupied != null)
+					{
+						foreach (KeyValuePair<int, bool> entry in occupied)
+						{
+							if (entry.Key >= expected)
+							{
+								issues.Add(new ValidationIssue(IssueSeverity.Info, "portFrozen",
+									"node '" + n.id + "' (" + n.subtypeName + ") port " + entry.Key
+										+ " is past its arity: term frozen, not evaluated", n.id,
+									n.id, n.subtypeName ?? "", entry.Key.ToString()));
+							}
+						}
+					}
 				}
 				for (int port = 0; port < expected; port++)
 				{
