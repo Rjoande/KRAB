@@ -66,14 +66,22 @@ namespace KRAB.Graph.Evaluation
 		}
 	}
 
-	/// <summary>Ports: 0 = numerator, 1 = denominator. A zero denominator (or a float
-	/// overflow) outputs 0, so no infinity ever reaches downstream nodes or a part field.</summary>
+	/// <summary>Ports: 0 = numerator, 1 = denominator. A denominator closer to 0 than
+	/// <see cref="MinDivisor"/> is clamped to it (sign kept, 0 counts as positive), so a
+	/// live signal crossing 0 saturates instead of jumping to 0; a float overflow outputs 0,
+	/// so no infinity ever reaches downstream nodes or a part field.</summary>
 	public class DivideRuntime : RuntimeNode
 	{
+		public const float MinDivisor = 1e-6f;
+
 		public override void Evaluate(EvalContext ctx)
 		{
 			float denominator = In(1);
-			float result = denominator != 0f ? In(0) / denominator : 0f;
+			if (Mathf.Abs(denominator) < MinDivisor)
+			{
+				denominator = denominator < 0f ? -MinDivisor : MinDivisor;
+			}
+			float result = In(0) / denominator;
 			Output = float.IsNaN(result) || float.IsInfinity(result) ? 0f : result;
 		}
 	}

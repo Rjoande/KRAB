@@ -2232,7 +2232,7 @@ namespace KRAB.UI
 			KrabUi.Tooltip(constantHeader.gameObject, "#LOC_KRAB_tip_fam_constant");
 			RectTransform constGrid = KrabUi.Grid(list, 138f, 22f);
 			KrabUi.TextButton(constGrid, NodeDisplay("Constant"),
-				() => ApplyNewSource("Constant", "value", "0"),
+				() => ApplyNewSource("Constant", "value", PickerConstantValue()),
 				KrabUi.Panel2, KrabUi.Text, 11, 0f, 22f);
 
 			RectTransform playerGrid = BuildVocabularyFamily(list, "#LOC_KRAB_fam_player", Channels, "#LOC_KRAB_ch_",
@@ -2442,6 +2442,15 @@ namespace KRAB.UI
 					KrabUi.Panel2, KrabUi.Text, 11, 0f, 22f);
 			}
 			return grid;
+		}
+
+		/// <summary>A Constant picked for a port starts at that port's neutral value, like
+		/// the placeholders: 1 on a Product term or a divisor, 0 elsewhere.</summary>
+		private string PickerConstantValue()
+		{
+			float value = pickerTarget != null && pickerTarget.Info != null
+				? pickerTarget.Info.PlaceholderValue(pickerPort) : 0f;
+			return value.ToString(System.Globalization.CultureInfo.InvariantCulture);
 		}
 
 		private void ApplyNewSource(string subtype, string paramName, string paramValue)

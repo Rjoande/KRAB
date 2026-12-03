@@ -77,7 +77,7 @@ namespace KRAB.Graph
 		/// <summary>
 		/// Change an operator in place: same id, links, DEFAULTs, weights and params (the
 		/// round-trip policy of SetSubtype). Terms past a fixed arity freeze rather than
-		/// being dropped; required ports still empty get Constant(0) placeholders.
+		/// being dropped; required ports still empty get placeholder Constants.
 		/// </summary>
 		public static bool ChangeOperator(KrabGraph graph, KrabNode node, string subtype)
 		{
@@ -90,21 +90,27 @@ namespace KRAB.Graph
 			return true;
 		}
 
-		/// <summary>Append a term to a dynamic group as a Constant 0 placeholder, which the source picker then replaces.</summary>
+		/// <summary>Append a term to a dynamic group as a placeholder Constant, which the source picker then replaces.</summary>
 		public static KrabNode AddTerm(KrabGraph graph, KrabNode group)
 		{
-			int port = CountInputPorts(graph, group);
+			return AddPlaceholder(graph, group, CountInputPorts(graph, group));
+		}
+
+		/// <summary>Wire a placeholder Constant into a port, valued at the port's neutral
+		/// input (0, or 1 where 0 would cancel the node: Product, And, a divisor...).</summary>
+		private static KrabNode AddPlaceholder(KrabGraph graph, KrabNode node, int port)
+		{
 			KrabNode source = KrabNode.Create(graph.NewNodeId(), "Constant");
-			source.SetParam("value", 0f);
+			source.SetParam("value", node.Info != null ? node.Info.PlaceholderValue(port) : 0f);
 			graph.AddNode(source);
-			graph.AddLink(source.id, group.id, port);
+			graph.AddLink(source.id, node.id, port);
 			return source;
 		}
 
 		/// <summary>
 		/// Add a nested sub-group term of the given subtype (the "visual parentheses"),
 		/// auto-filling however many ports it needs (MinInputs if dynamic, else the fixed
-		/// arity) with Constant(0) placeholders so it validates immediately.
+		/// arity) with placeholder Constants so it validates immediately.
 		/// </summary>
 		public static KrabNode AddSubgroup(KrabGraph graph, KrabNode group, string subtype = "WeightedSum")
 		{
@@ -117,7 +123,7 @@ namespace KRAB.Graph
 		}
 
 		/// <summary>
-		/// Fills a node's empty required ports with Constant(0) placeholders, by explicit
+		/// Fills a node's empty required ports with placeholder Constants, by explicit
 		/// index rather than AddTerm: CountInputPorts on a fixed-arity node always returns
 		/// its fixed arity, so it cannot mean "the next empty slot". On a dynamic node the
 		/// range also covers gaps below its highest wired port (validation wants them
@@ -135,10 +141,7 @@ namespace KRAB.Graph
 				{
 					continue;
 				}
-				KrabNode placeholder = KrabNode.Create(graph.NewNodeId(), "Constant");
-				placeholder.SetParam("value", 0f);
-				graph.AddNode(placeholder);
-				graph.AddLink(placeholder.id, node.id, p);
+				AddPlaceholder(graph, node, p);
 			}
 		}
 

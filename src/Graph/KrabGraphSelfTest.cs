@@ -16,6 +16,7 @@ namespace KRAB.Graph
 			pass &= TestValidGraphRoundTrip(log);
 			pass &= TestInvalidGraphDiagnostics(log);
 			pass &= TestFrozenTerms(log);
+			pass &= TestNeutralPlaceholders(log);
 			log.Append(pass ? "RESULT: PASS" : "RESULT: FAIL");
 			report = log.ToString();
 			return pass;
@@ -50,6 +51,34 @@ namespace KRAB.Graph
 			issues = graph.Validate();
 			pass &= Check(log, graph.Links.Count == 3 && KrabGraphEdits.CountDrawnPorts(graph, group) == 2
 				&& !HasErrors(issues), "removing a frozen term compacts the frozen ports", Join(issues));
+			return pass;
+		}
+
+		/// <summary>Placeholders take the port's neutral value (Divide's divisor 1, Product's
+		/// terms 1) and a typed 0 divisor raises the divideByZero warning.</summary>
+		private static bool TestNeutralPlaceholders(StringBuilder log)
+		{
+			KrabGraph graph = new KrabGraph();
+			KrabNode output = KrabGraphEdits.AddOutput(graph, true);
+			KrabNode group = KrabGraphEdits.ConnectNewGroup(graph, output, 0);
+			bool pass = true;
+
+			KrabGraphEdits.ChangeOperator(graph, group, "Divide");
+			KrabNode divisor = graph.FindNode(graph.FindLinkTo(group.id, 1)?.fromId ?? "");
+			List<ValidationIssue> issues = graph.Validate();
+			pass &= Check(log, divisor != null && divisor.GetFloat("value", -1f) == 1f
+				&& !Has(issues, "divideByZero", IssueSeverity.Warning) && !HasErrors(issues),
+				"Divide fills its divisor with Constant 1, no warning", Join(issues));
+
+			divisor?.SetParam("value", 0f);
+			issues = graph.Validate();
+			pass &= Check(log, Has(issues, "divideByZero", IssueSeverity.Warning) && !HasErrors(issues),
+				"a typed 0 divisor warns", Join(issues));
+
+			KrabGraphEdits.ChangeOperator(graph, group, "Product");
+			KrabNode term = KrabGraphEdits.AddTerm(graph, group);
+			pass &= Check(log, term.GetFloat("value", -1f) == 1f, "a new Product term starts at 1",
+				term.GetString("value", "?"));
 			return pass;
 		}
 

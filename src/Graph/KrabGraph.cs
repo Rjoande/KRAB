@@ -405,6 +405,7 @@ namespace KRAB.Graph
 				}
 			}
 
+			ValidateConstantDivisors(issues);
 			DetectCycles(outgoing, issues);
 
 			// At least one output whose input is covered, otherwise the graph is inert.
@@ -458,6 +459,50 @@ namespace KRAB.Graph
 			}
 
 			return issues;
+		}
+
+		/// <summary>
+		/// A Divide whose divisor is a typed 0 (a Constant, or a DEFAULT on an unlinked
+		/// port) is almost always a slip: warn, flagging the Constant's row when there is
+		/// one. A live 0 is fine, the evaluator clamps the divisor.
+		/// </summary>
+		private void ValidateConstantDivisors(List<ValidationIssue> issues)
+		{
+			string minDivisor = Evaluation.DivideRuntime.MinDivisor.ToString(
+				"0.######", System.Globalization.CultureInfo.InvariantCulture);
+			for (int i = 0; i < Nodes.Count; i++)
+			{
+				KrabNode n = Nodes[i];
+				if (!n.IsKnown || n.Info.name != "Divide")
+				{
+					continue;
+				}
+				string flagged = null;
+				KrabLink link = FindLinkTo(n.id, 1);
+				if (link != null)
+				{
+					KrabNode divisor = FindNode(link.fromId);
+					if (divisor != null && divisor.IsKnown && divisor.Info.name == "Constant"
+						&& divisor.GetFloat("value", 0f) == 0f)
+					{
+						flagged = divisor.id;
+					}
+				}
+				else
+				{
+					KrabPortDefault def = FindDefault(n.id, 1);
+					if (def != null && def.value == 0f)
+					{
+						flagged = n.id;
+					}
+				}
+				if (flagged != null)
+				{
+					issues.Add(new ValidationIssue(IssueSeverity.Warning, "divideByZero",
+						"node '" + n.id + "' (Divide) has a constant 0 divisor, clamped to " + minDivisor,
+						flagged, n.id, minDivisor));
+				}
+			}
 		}
 
 		private static void AddEdge(Dictionary<KrabNode, List<KrabNode>> adjacency, KrabNode key, KrabNode value)
