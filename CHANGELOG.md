@@ -1,15 +1,14 @@
 # Changelog
 
-## [0.5.5]
+## v0.5.5
 
 ### Changed
 
-- **Change an operator in place**: click a group's name (e.g. "Weighted Sum ▾") and pick another operator. Its terms are kept, and the ↻ button is gone. Picking a source or a reused signal from the same menu replaces the group, as on any other row.
-- **Extra terms freeze instead of being deleted**: when the new operator takes fewer inputs, the terms past its count stay in the tree, faded and showing "—", and are not evaluated. Switch back to an operator that uses them and they come back to life; ✕ on a frozen row removes it, branch included.
-- **New terms start at a neutral value**: an automatically added Constant is 1 wherever 0 would cancel the result (every Product and AND term, Divide's divisor, Power's exponent, Arctangent2's x, Hold's gate) and 0 everywhere else. A Constant picked from the menu follows the same rule.
-- **Divide no longer outputs 0 on a zero divisor**: a divisor closer to 0 than 0.000001 is treated as 0.000001 (sign kept), so a live signal crossing zero saturates instead of dropping to 0. A Constant 0 typed as the divisor shows a yellow warning. For a meaningful floor, feed the divisor through a Max.
+- **Change an operator in place:** click a group's name (e.g. "Weighted Sum ▾") and pick another operator. Extra terms freeze instead of being deleted.
+- **New terms start at a neutral value:** an automatically added Constant is 1 wherever 0 would cancel the result, and 0 everywhere else.
+- **Divide no longer outputs 0 on a zero divisor:** a divisor close to 0 is treated as 0.000001 (sign kept). For a meaningful floor, feed the divisor through a Max.
 
-## [0.5.4]
+## v0.5.4
 
 ### Added
 
@@ -25,7 +24,7 @@
 
 - The NOT gate could not be added from the editor.
 
-## [0.5.3]
+## v0.5.3
 
 ### Added
 
@@ -36,13 +35,13 @@
 
 - **Longer target names **: the target row uses (nearly) the whole width of the card.
 
-## [0.5.2]
+## v0.5.2
 
 ### Fixed
 
 - **Bound parts were lost after restarting the game**: a craft loaded or launched in a new session could come back with every Axis Output, Action Trigger and Part Field target showing as missing. Targets now survive restarts, like a KAL-1000's do.
 
-## [0.5.1]
+## v0.5.1
 
 ### Added
 
@@ -53,14 +52,14 @@
 
 - Picking a part in flight (Part Field's or Axis Output's target picker) could pop the stock crew/EVA hatch popup open on top of the picker if you clicked a capsule's hatch.
 
-## [0.5.0]
+## v0.5.0
 
 ### Added
 
 - **Two new Vessel State metrics**: ForwardSpeed and LateralSpeed, surface velocity projected onto the vessel's own reference frame (nose-forward / right) rather than the world/horizon frame Pitch/Bank/Heading use — pairs with the trigonometric operators (Atan2) for a sideslip readout.
 - **KRILL Group source** (optional): if [KRILL](https://github.com/Rjoande/KRILL) is installed, its extended action groups (11+) become available as a boolean signal, picked from a dedicated number picker right inside the ACTION GROUP family. Without KRILL, the picker entry simply doesn't appear — nothing else changes. **Requires KRILL v0.2+**.
 
-## [0.4.0]
+## v0.4.0
 
 ### Added
 
@@ -77,7 +76,7 @@
 - The curve editor window didn't hide with F2/Esc like the main editor already does.
 - Growing the main editor window (more nodes = taller) resized it symmetrically around its center, which could push the titlebar off the top of the screen if the window was already positioned near it. It now grows downward only, keeping the titlebar fixed.
 
-## [0.3.0]
+## v0.3.0
 
 ### Added
 
@@ -94,13 +93,13 @@
 
 These came out of an extended attempt to build a constant-speed propeller governor entirely from a KRAB graph. The closed-loop approach that motivated Part Field and Integrator turned out to need more than a graph could give it cleanly, but the fix that actually worked was simpler: a measured speed→pitch curve, buildable with tools KRAB already had in 0.1.0 (Vessel State, a Remap with a curve, Axis Output). The governor flies; it just didn't end up needing anything new. Part Field, Integrator and the clamp stay in this release as generally useful primitives in their own right, exercised and proven by the attempt that produced them.
 
-## [0.2.0]
+## v0.2.0
 
 ### Added
 
 - **Loading screen tips**: five KRAB-flavoured tips — crab puns and logic gates — in English and Italian. They need the optional [LoadingTipsPlus](https://github.com/JPLRepo/LoadingTipsPlus) mod to show up, and they're added to the existing tip pool rather than replacing the stock rotation. Without LoadingTipsPlus installed, nothing changes.
 
-## [0.1.0] — First public release
+## v0.1.0] — First public releas
 
 ### What it is
 
