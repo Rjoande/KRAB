@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.5.5]
+
+### Changed
+
+- **Change an operator in place**: click a group's name (e.g. "Weighted Sum ▾") and pick another operator. Its terms are kept, and the ↻ button is gone. Picking a source or a reused signal from the same menu replaces the group, as on any other row.
+- **Extra terms freeze instead of being deleted**: when the new operator takes fewer inputs, the terms past its count stay in the tree, faded and showing "—", and are not evaluated. Switch back to an operator that uses them and they come back to life; ✕ on a frozen row removes it, branch included.
+- **New terms start at a neutral value**: an automatically added Constant is 1 wherever 0 would cancel the result (every Product and AND term, Divide's divisor, Power's exponent, Arctangent2's x, Hold's gate) and 0 everywhere else. A Constant picked from the menu follows the same rule.
+- **Divide no longer outputs 0 on a zero divisor**: a divisor closer to 0 than 0.000001 is treated as 0.000001 (sign kept), so a live signal crossing zero saturates instead of dropping to 0. A Constant 0 typed as the divisor shows a yellow warning. For a meaningful floor, feed the divisor through a Max.
+
 ## [0.5.4]
 
 ### Added
