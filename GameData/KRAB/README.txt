@@ -25,15 +25,19 @@ What it does
   specific part (Part Field - the same "click a part in the scene" gesture
   as an output's target), and 4 assignable input slots bindable to Action
   Groups like the KAL's own axis groups.
-- Combinators: weighted sum (with an optional min/max clamp, editable
-  without touching a save file), product, min, max, gated blend, and the
-  logic gates (AND/OR/NOT/XOR).
+- Math: weighted sum (with an optional min/max clamp, editable without
+  touching a save file), product, divide, min, max, power, logarithm
+  (natural or any base), absolute value, and the trigonometric functions
+  (Sin/Cos/Tan/Asin/Acos/Atan/Atan2). Never NaN or infinity: a divisor
+  closer to zero than 0.000001 is held at +/-0.000001, and the other
+  undefined cases (log of zero, a negative base to a fractional power...)
+  output 0.
 - Filters: Remap (linear, or with a dedicated point-and-drag response curve
-  editor), Derivative, Integrator (with a resettable accumulator and the
-  same optional clamp, for building PI/PID regulators directly in the
-  graph), Rate Limit (slew), Comparator with hysteresis, Hold
-  (sample-and-track or latch), and the trigonometric functions
-  (Sin/Cos/Tan/Asin/Acos/Atan/Atan2).
+  editor), Gated Blend, Derivative, Integrator (with a resettable
+  accumulator and the same optional clamp, for building PI/PID regulators
+  directly in the graph), Rate Limit (slew), Hold (sample-and-track or
+  latch).
+- Logic: Comparator with hysteresis and the logic gates (AND/OR/NOT/XOR).
 - Outputs: drive any part's axis field directly (servo angle, RCS thrust
   percentage, reaction wheel authority, ...) or fire a part action on a
   signal edge.
@@ -41,10 +45,14 @@ What it does
   limiter become assignable Axis Group fields, just like a KAL's own
   targets - so KRAB (and KAL) can drive them directly.
 - A dedicated editor window, built entirely in code (no external UI
-  assets): tree view with live per-node telemetry, undo/redo, a VAB/SPH
-  condition simulator (drive the graph with sliders before you ever
-  launch), copy/paste of a whole input combination between outputs, hover
-  tooltips, and English/Italian localization.
+  assets): tree view with live per-node telemetry, a single picker with
+  collapsible families for every source and operator, operators changeable
+  in place from their name (extra terms freeze until you switch back), new
+  terms that start at a neutral value (1 under a Product or a divisor), a
+  vertically resizable layout, undo/redo, a VAB/SPH condition simulator
+  (drive the graph with sliders before you ever launch), copy/paste of a
+  whole input combination between outputs, hover tooltips, and
+  English/Italian localization.
 
 Requirements
 ------------
