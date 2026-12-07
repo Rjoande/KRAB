@@ -17,6 +17,7 @@ namespace KRAB.Graph
 			pass &= TestInvalidGraphDiagnostics(log);
 			pass &= TestFrozenTerms(log);
 			pass &= TestNeutralPlaceholders(log);
+			pass &= TestSignalReuse(log);
 			log.Append(pass ? "RESULT: PASS" : "RESULT: FAIL");
 			report = log.ToString();
 			return pass;
@@ -52,6 +53,57 @@ namespace KRAB.Graph
 			pass &= Check(log, graph.Links.Count == 3 && KrabGraphEdits.CountDrawnPorts(graph, group) == 2
 				&& !HasErrors(issues), "removing a frozen term compacts the frozen ports", Join(issues));
 			return pass;
+		}
+
+		/// <summary>A reused signal gets a reuse link that survives a save/load, its home
+		/// stays on the first output, and removing the home promotes the reference.</summary>
+		private static bool TestSignalReuse(StringBuilder log)
+		{
+			KrabGraph graph = new KrabGraph();
+			KrabNode first = KrabGraphEdits.AddOutput(graph, true);
+			KrabNode second = KrabGraphEdits.AddOutput(graph, true);
+			KrabNode homeGroup = KrabGraphEdits.ConnectNewGroup(graph, first, 0);
+			KrabNode otherGroup = KrabGraphEdits.ConnectNewGroup(graph, second, 0);
+			KrabNode shared = graph.FindNode(graph.FindLinkTo(homeGroup.id, 0).fromId);
+			bool pass = true;
+
+			KrabGraphEdits.ReplaceTermWithExisting(graph, otherGroup, 0, shared);
+			KrabLink reuseLink = graph.FindLinkTo(otherGroup.id, 0);
+			pass &= Check(log, reuseLink != null && reuseLink.reuse && !graph.FindLinkTo(homeGroup.id, 0).reuse
+				&& KrabGraphEdits.HomeOutput(graph, shared) == first,
+				"reusing a signal flags the new link and keeps the home", reuseLink?.ToString() ?? "no link");
+
+			KrabGraph reloaded = KrabGraph.Load(graph.Save());
+			pass &= Check(log, CountReuse(reloaded) == 1 && reloaded.FindLinkTo(otherGroup.id, 0).reuse,
+				"reuse flag survives save/load", CountReuse(reloaded).ToString());
+
+			KrabGraphEdits.RemoveTerm(graph, homeGroup, 0);
+			KrabGraphEdits.NormalizeReuse(graph);
+			KrabLink promoted = graph.FindLinkTo(otherGroup.id, 0);
+			pass &= Check(log, graph.FindNode(shared.id) != null && promoted != null && !promoted.reuse
+				&& KrabGraphEdits.HomeOutput(graph, shared) == second,
+				"removing the home promotes the reference", promoted?.ToString() ?? "no link");
+
+			// An older graph: two plain links from one node load as one home and one reference.
+			ConfigNode legacy = BuildValidSample();
+			AddLink(legacy, "n2", "n3", 2);
+			KrabGraph legacyGraph = KrabGraph.Load(legacy);
+			pass &= Check(log, CountReuse(legacyGraph) == 1, "unflagged fan-out loads with one home",
+				CountReuse(legacyGraph).ToString());
+			return pass;
+		}
+
+		private static int CountReuse(KrabGraph graph)
+		{
+			int count = 0;
+			foreach (KrabLink link in graph.Links)
+			{
+				if (link.reuse)
+				{
+					count++;
+				}
+			}
+			return count;
 		}
 
 		/// <summary>Placeholders take the port's neutral value (Divide's divisor 1, Product's

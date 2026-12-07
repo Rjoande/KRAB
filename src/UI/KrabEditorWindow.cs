@@ -64,6 +64,8 @@ namespace KRAB.UI
 		// nodeId:port -> upstream node / port default (rebuilt on every content rebuild)
 		private readonly Dictionary<string, KrabNode> upstreamByPort = new Dictionary<string, KrabNode>();
 		private readonly Dictionary<string, KrabPortDefault> defaultByPort = new Dictionary<string, KrabPortDefault>();
+		// "toId:toPort" of the links flagged reuse: drawn as a one-line reference, not expanded.
+		private readonly HashSet<string> reusedPorts = new HashSet<string>();
 
 		// validation results of the current rebuild (node highlighting + strip)
 		private readonly List<ValidationIssue> issues = new List<ValidationIssue>();
@@ -350,6 +352,10 @@ namespace KRAB.UI
 			{
 				return detail;
 			}
+			if (node.IsKnown && node.Info.kind == NodeKind.Operator && detail == node.Info.name)
+			{
+				return NodeName(node); // no parameter worth showing: avoid "Product · Product"
+			}
 			return NodeName(node) + " · " + detail;
 		}
 
@@ -386,6 +392,8 @@ namespace KRAB.UI
 		{
 			CaptureUndoSnapshot();
 			edit();
+			// Any removal may take a node's home link (or freeze it): hand it to a reference.
+			KrabGraphEdits.NormalizeReuse(Graph);
 			module.NotifyGraphEdited();
 			RebuildContent();
 		}
@@ -732,6 +740,7 @@ namespace KRAB.UI
 		private void BuildPortLookups()
 		{
 			upstreamByPort.Clear();
+			reusedPorts.Clear();
 			defaultByPort.Clear();
 			foreach (KrabLink link in Graph.Links)
 			{
@@ -739,6 +748,10 @@ namespace KRAB.UI
 				if (from != null)
 				{
 					upstreamByPort[link.toId + ":" + link.toPort] = from;
+					if (link.reuse)
+					{
+						reusedPorts.Add(link.toId + ":" + link.toPort);
+					}
 				}
 			}
 			foreach (KrabPortDefault def in Graph.Defaults)
@@ -1255,6 +1268,8 @@ namespace KRAB.UI
 			bool isGroup = node.IsKnown && node.Info.kind == NodeKind.Operator;
 			bool frozenRoot = !inFrozenBranch && parentGroup != null && KrabGraphEdits.IsFrozenPort(parentGroup, port);
 			bool frozen = inFrozenBranch || frozenRoot;
+			// A reused signal draws as one inert line: the node is edited under its home link.
+			bool reused = parentGroup != null && reusedPorts.Contains(parentGroup.id + ":" + port);
 
 			GameObject row = KrabUi.Go("Row", parent);
 			KrabUi.Horizontal(row, 0, 6f);
@@ -1265,7 +1280,16 @@ namespace KRAB.UI
 			}
 
 			bool isSource = node.IsKnown && node.Info.kind == NodeKind.Source;
-			if (frozen)
+			if (reused)
+			{
+				Text name = KrabUi.Label(row.transform,
+					"↗ " + (isSource ? NodeLabel(node) : NodeName(node)) + (showNodeIds ? IdSuffix(node) : ""), 12,
+					frozen ? KrabUi.Faint : KrabUi.TanDim, TextAnchor.MiddleLeft,
+					isGroup ? FontStyle.Bold : FontStyle.Normal);
+				KrabUi.Size(name.gameObject, -1f, 21f);
+				KrabUi.Tooltip(name.gameObject, ReusedTooltip(node, frozen));
+			}
+			else if (frozen)
 			{
 				Text name = KrabUi.Label(row.transform,
 					(isSource ? NodeLabel(node) : NodeName(node)) + (showNodeIds ? IdSuffix(node) : ""), 12,
@@ -1303,7 +1327,7 @@ namespace KRAB.UI
 				}
 			}
 
-			if (!frozen)
+			if (!frozen && !reused)
 			{
 				BuildParamFields(row.transform, node);
 			}
@@ -1341,6 +1365,7 @@ namespace KRAB.UI
 					KrabUi.Danger, 18f);
 				KrabUi.Tooltip(removeTermButton.gameObject,
 					frozenRoot ? "#LOC_KRAB_tip_removeFrozen"
+						: reused ? "#LOC_KRAB_tip_removeReuse"
 						: closesPort ? "#LOC_KRAB_tip_removeTerm" : "#LOC_KRAB_tip_clearTerm");
 			}
 			else
@@ -1348,7 +1373,7 @@ namespace KRAB.UI
 				KrabUi.Size(KrabUi.Go("RemoveSpacer", row.transform), 18f, 4f);
 			}
 
-			if (!isGroup)
+			if (!isGroup || reused)
 			{
 				return;
 			}
@@ -1377,6 +1402,89 @@ namespace KRAB.UI
 					() => OpenSourcePicker(captured, KrabGraphEdits.CountInputPorts(Graph, captured)),
 					KrabUi.Panel2, KrabUi.GreenHi, 11, 0f, 20f);
 				KrabUi.Tooltip(addTermButton.gameObject, "#LOC_KRAB_tip_addTerm");
+			}
+		}
+
+		private const int MaxExpressionLines = 14;
+
+		/// <summary>Hover text of a reused-signal row: what it is, the node's whole
+		/// expression as an indented tree, and the tab holding its editable home.</summary>
+		private string ReusedTooltip(KrabNode node, bool frozen)
+		{
+			System.Text.StringBuilder text = new System.Text.StringBuilder();
+			if (frozen)
+			{
+				text.Append(Loc("#LOC_KRAB_tip_frozenTerm")).Append('\n');
+			}
+			text.Append(Loc("#LOC_KRAB_tip_reusedSignal")).Append("\n\n").Append(ExpressionText(node));
+			KrabNode homeOutput = KrabGraphEdits.HomeOutput(Graph, node);
+			if (homeOutput != null)
+			{
+				text.Append("\n\n").Append(Localizer.Format("#LOC_KRAB_tip_reuseHome", TabTitle(homeOutput)));
+			}
+			return text.ToString();
+		}
+
+		private string ExpressionText(KrabNode node)
+		{
+			System.Text.StringBuilder text = new System.Text.StringBuilder();
+			int lines = 0;
+			AppendExpression(text, node, 0, ref lines);
+			return text.ToString();
+		}
+
+		/// <summary>One line per node, indented by depth, active ports only (as evaluated);
+		/// cut with "…" past MaxExpressionLines so a large subtree cannot flood the tooltip.</summary>
+		private void AppendExpression(System.Text.StringBuilder text, KrabNode node, int depth, ref int lines)
+		{
+			if (lines > MaxExpressionLines)
+			{
+				return;
+			}
+			text.Append(lines > 0 ? "\n" : "").Append(' ', depth * 3);
+			if (lines++ == MaxExpressionLines)
+			{
+				text.Append("…");
+				return;
+			}
+			bool isOperator = node.IsKnown && node.Info.kind == NodeKind.Operator;
+			if (!isOperator)
+			{
+				text.Append(NodeFullLabel(node));
+				return;
+			}
+			string detail = DescribeOperator(node);
+			text.Append(NodeName(node));
+			if (detail != node.Info.name)
+			{
+				text.Append(" · ").Append(detail);
+			}
+			if (depth >= MaxTreeDepth)
+			{
+				return;
+			}
+			int ports = KrabGraphEdits.CountInputPorts(Graph, node);
+			for (int p = 0; p < ports; p++)
+			{
+				KrabNode upstream = UpstreamAt(node, p);
+				if (upstream != null)
+				{
+					AppendExpression(text, upstream, depth + 1, ref lines);
+					continue;
+				}
+				if (lines > MaxExpressionLines)
+				{
+					return;
+				}
+				defaultByPort.TryGetValue(node.id + ":" + p, out KrabPortDefault def);
+				text.Append('\n').Append(' ', (depth + 1) * 3);
+				if (lines++ == MaxExpressionLines)
+				{
+					text.Append("…");
+					return;
+				}
+				text.Append(Loc("#LOC_KRAB_ui_default")).Append(' ')
+					.Append((def != null ? def.value : 0f).ToString(CultureInfo.InvariantCulture));
 			}
 		}
 
@@ -2305,7 +2413,7 @@ namespace KRAB.UI
 					KrabNode captured = candidate;
 					Button reuseButton = KrabUi.TextButton(list, NodeLabel(candidate) + IdSuffix(candidate),
 						() => ApplyExistingSource(captured), KrabUi.Panel2, KrabUi.Text, 11, 0f, 22f);
-					KrabUi.Tooltip(reuseButton.gameObject, NodeFullLabel(candidate));
+					KrabUi.Tooltip(reuseButton.gameObject, ExpressionText(candidate));
 				}
 			}
 			RestorePickerScroll();

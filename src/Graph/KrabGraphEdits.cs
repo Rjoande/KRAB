@@ -362,13 +362,119 @@ namespace KRAB.Graph
 			{
 				graph.Defaults.Remove(def);
 			}
-			graph.AddLink(existing.id, target.id, port);
+			graph.AddLink(existing.id, target.id, port).reuse = true;
 			KrabNode oldUpstream = old != null ? graph.FindNode(old.fromId) : null;
 			if (oldUpstream != null)
 			{
 				PruneIfOrphan(graph, oldUpstream);
 			}
+			// The pruned subtree may have held the reused node's home link.
+			NormalizeReuse(graph);
 			return true;
+		}
+
+		// ---- signal reuse: one "home" link per node, every other consumer a reference ----
+
+		/// <summary>
+		/// Leaves every node that feeds something with exactly one home link (reuse =
+		/// false) and marks the rest as reuse. An existing live home is kept; a home that
+		/// only reaches a frozen port hands over to a live reference, so the node stays
+		/// editable; a node left with references only (its home removed) gets the first
+		/// one promoted. Older graphs, where every link loads as home, keep the first.
+		/// Returns the number of flags changed.
+		/// </summary>
+		public static int NormalizeReuse(KrabGraph graph)
+		{
+			Dictionary<string, List<KrabLink>> byFrom = new Dictionary<string, List<KrabLink>>();
+			foreach (KrabLink link in graph.Links)
+			{
+				if (string.IsNullOrEmpty(link.fromId))
+				{
+					continue;
+				}
+				if (!byFrom.TryGetValue(link.fromId, out List<KrabLink> list))
+				{
+					list = new List<KrabLink>();
+					byFrom.Add(link.fromId, list);
+				}
+				list.Add(link);
+			}
+			int changed = 0;
+			foreach (List<KrabLink> links in byFrom.Values)
+			{
+				KrabLink home = PickHome(graph, links);
+				foreach (KrabLink link in links)
+				{
+					bool reuse = link != home;
+					if (link.reuse != reuse)
+					{
+						link.reuse = reuse;
+						changed++;
+					}
+				}
+			}
+			return changed;
+		}
+
+		private static KrabLink PickHome(KrabGraph graph, List<KrabLink> links)
+		{
+			KrabLink firstLive = null;
+			KrabLink firstHome = null;
+			foreach (KrabLink link in links)
+			{
+				bool live = IsLiveLink(graph, link);
+				if (!link.reuse && live)
+				{
+					return link;
+				}
+				if (live && firstLive == null)
+				{
+					firstLive = link;
+				}
+				if (!link.reuse && firstHome == null)
+				{
+					firstHome = link;
+				}
+			}
+			return firstLive ?? firstHome ?? links[0];
+		}
+
+		private static bool IsLiveLink(KrabGraph graph, KrabLink link)
+		{
+			KrabNode to = graph.FindNode(link.toId);
+			return to != null && !IsFrozenPort(to, link.toPort);
+		}
+
+		/// <summary>The link under which the tree draws this node expanded, or null when it feeds nothing.</summary>
+		public static KrabLink HomeLink(KrabGraph graph, KrabNode node)
+		{
+			foreach (KrabLink link in graph.Links)
+			{
+				if (link.fromId == node.id && !link.reuse)
+				{
+					return link;
+				}
+			}
+			return null;
+		}
+
+		/// <summary>
+		/// The output a node's home chain ends at (home link to its consumer, that
+		/// consumer's home link, ...), or null when the chain stops short of one.
+		/// </summary>
+		public static KrabNode HomeOutput(KrabGraph graph, KrabNode node)
+		{
+			KrabNode current = node;
+			for (int guard = 0; guard < graph.Nodes.Count && current != null; guard++)
+			{
+				if (current.IsKnown && current.Info.kind == NodeKind.Output)
+				{
+					return current;
+				}
+				KrabLink home = HomeLink(graph, current);
+				current = home != null ? graph.FindNode(home.toId) : null;
+			}
+			return null;
 		}
 
 		/// <summary>True when <paramref name="node"/> is reachable following links out of <paramref name="from"/>.</summary>
@@ -557,6 +663,7 @@ namespace KRAB.Graph
 			}
 			ClearPort(graph, target, port);
 			graph.AddLink(newRootId, target.id, port);
+			NormalizeReuse(graph);
 			return true;
 		}
 	}

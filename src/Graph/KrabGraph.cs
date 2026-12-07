@@ -207,6 +207,8 @@ namespace KRAB.Graph
 			{
 				graph.UiLayout.Add(KrabNodeUi.Load(uiNodes[i]));
 			}
+			// Older graphs carry no reuse flags: every fan-out link would load as a home.
+			KrabGraphEdits.NormalizeReuse(graph);
 			return graph;
 		}
 

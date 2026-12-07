@@ -6,6 +6,10 @@ namespace KRAB.Graph
 		public string fromId;
 		public string toId;
 		public int toPort;
+		/// <summary>A second-or-later consumer of fromId's signal: the editor draws the
+		/// node expanded only under its single "home" link and as a one-line reference
+		/// here. Missing in older files, i.e. every link loads as home.</summary>
+		public bool reuse;
 
 		public ConfigNode Retained { get; private set; }
 
@@ -18,6 +22,7 @@ namespace KRAB.Graph
 				Retained = node.CreateCopy()
 			};
 			node.TryGetValue("toPort", ref link.toPort);
+			node.TryGetValue("reuse", ref link.reuse);
 			return link;
 		}
 
@@ -27,12 +32,20 @@ namespace KRAB.Graph
 			copy.SetValue("from", fromId ?? "", true);
 			copy.SetValue("to", toId ?? "", true);
 			copy.SetValue("toPort", toPort, true);
+			if (reuse)
+			{
+				copy.SetValue("reuse", true, true);
+			}
+			else
+			{
+				copy.RemoveValue("reuse");
+			}
 			return copy;
 		}
 
 		public override string ToString()
 		{
-			return fromId + " -> " + toId + ":" + toPort;
+			return fromId + " -> " + toId + ":" + toPort + (reuse ? " (reuse)" : "");
 		}
 	}
 
