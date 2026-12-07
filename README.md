@@ -41,6 +41,30 @@ Manually: download the latest release zip and copy its `GameData/KRAB` folder in
 - Curve editing has no manual tangent handles — tangents are auto-smoothed on every edit. Covers shaping a response curve without the complexity of a full keyframe/tangent editor.
 - One editor window open at a time.
 
+## Sending logs and screenshots
+
+If a bug is hard to describe, files help more than words. Zip them and upload the archive here — no account needed:
+
+**https://www.dropbox.com/request/3yix5g4b6kxagxwebn10**
+
+Name the zip `KRAB_<issue number or forum nick>.zip` (for example `KRAB_issue12.zip` or `KRAB_forum-Jebediah.zip`) and mention it in your issue or forum post.
+
+Useful files, in order of importance:
+
+- `KSP.log`, in the KSP folder;
+- `Player.log`:
+  - Windows: `%USERPROFILE%\AppData\LocalLow\Squad\Kerbal Space Program\Player.log`
+  - Linux: `~/.config/unity3d/Squad/Kerbal Space Program/Player.log`
+  - macOS: `~/Library/Logs/Unity/Player.log`
+- the `.craft` file of the vessel (`saves/<name>/Ships/VAB/` or `Ships/SPH/`): the whole KRAB graph is stored in it, so it is often the most useful file of all;
+- screenshots (F1, saved in `Screenshots/`), ideally with the KRAB editor window open on the graph that misbehaves;
+- the save (`saves/<name>/persistent.sfs`), if the bug only shows up in flight with a specific vessel or situation;
+- `GameData/ModuleManager.ConfigCache`, when the problem involves the part itself, the RCS/reaction wheel axis promotion or another mod's patches.
+
+Please reproduce the problem in a fresh game session first, then quit KSP before zipping, so the logs are complete.
+
+**Privacy.** Logs contain the paths of your KSP install, which on Windows usually include your user name. Edit them out if you prefer; it does not affect the diagnosis. Dropbox asks for a name and an email before uploading: a nickname is fine. Files are deleted once the issue is closed.
+
 ## License
 
 [MIT](LICENSE).
