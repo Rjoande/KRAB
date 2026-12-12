@@ -19,6 +19,8 @@ namespace KRAB.UI
 		private const float PointSize = 12f;
 		private const float RefreshInterval = 0.1f;
 		private const string InputLockId = "KRAB_CURVE_WINDOW";
+		// Closer than the main editor's offset: in front of it, still behind KSP's dialogs.
+		private const float CanvasDepthBehindDialogs = 1f;
 
 		private static KrabCurveWindow current;
 
@@ -114,8 +116,6 @@ namespace KRAB.UI
 			GameEvents.onGameSceneLoadRequested.Remove(OnSceneChange);
 			GameEvents.onHideUI.Remove(HandleHideUI);
 			GameEvents.onShowUI.Remove(HandleShowUI);
-			GameEvents.onGamePause.Remove(HandleGamePause);
-			GameEvents.onGameUnpause.Remove(HandleGameUnpause);
 			if (current == this)
 			{
 				current = null;
@@ -131,38 +131,15 @@ namespace KRAB.UI
 			Close();
 		}
 
-		// Independent flags, same pattern as KrabEditorWindow: F2 and Esc can each be
-		// toggled on their own.
-		private bool hiddenByUI;
-		private bool hiddenByPause;
-
+		// F2 hides the window; the pause menu is drawn over it instead (same as the editor).
 		private void HandleHideUI()
 		{
-			hiddenByUI = true;
-			UpdateVisibility();
+			gameObject.SetActive(false);
 		}
 
 		private void HandleShowUI()
 		{
-			hiddenByUI = false;
-			UpdateVisibility();
-		}
-
-		private void HandleGamePause()
-		{
-			hiddenByPause = true;
-			UpdateVisibility();
-		}
-
-		private void HandleGameUnpause()
-		{
-			hiddenByPause = false;
-			UpdateVisibility();
-		}
-
-		private void UpdateVisibility()
-		{
-			gameObject.SetActive(!hiddenByUI && !hiddenByPause);
+			gameObject.SetActive(true);
 		}
 
 		private void Close()
@@ -182,13 +159,12 @@ namespace KRAB.UI
 			GameEvents.onGameSceneLoadRequested.Add(OnSceneChange);
 			GameEvents.onHideUI.Add(HandleHideUI);
 			GameEvents.onShowUI.Add(HandleShowUI);
-			GameEvents.onGamePause.Add(HandleGamePause);
-			GameEvents.onGameUnpause.Add(HandleGameUnpause);
 			LoadCurveFromNode();
 
 			Canvas canvas = gameObject.AddComponent<Canvas>();
 			canvas.renderMode = RenderMode.ScreenSpaceOverlay;
-			canvas.sortingOrder = 901; // above the main editor window
+			canvas.sortingOrder = 901; // overlay fallback: above the main editor window
+			KrabUi.PlaceBehindDialogs(canvas, CanvasDepthBehindDialogs);
 			CanvasScaler scaler = gameObject.AddComponent<CanvasScaler>();
 			scaler.uiScaleMode = CanvasScaler.ScaleMode.ConstantPixelSize;
 			scaler.scaleFactor = GameSettings.UI_SCALE;

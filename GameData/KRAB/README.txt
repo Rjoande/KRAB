@@ -48,11 +48,13 @@ What it does
   assets): tree view with live per-node telemetry, a single picker with
   collapsible families for every source and operator, operators changeable
   in place from their name (extra terms freeze until you switch back), new
-  terms that start at a neutral value (1 under a Product or a divisor), a
-  vertically resizable layout, undo/redo, a VAB/SPH condition simulator
-  (drive the graph with sliders before you ever launch), copy/paste of a
-  whole input combination between outputs, hover tooltips, and
-  English/Italian localization.
+  terms that start at a neutral value (1 under a Product or a divisor),
+  reused signals shown as a single row that tells you where they are
+  defined, a vertically resizable layout, undo/redo, a VAB/SPH condition
+  simulator (drive the graph with sliders before you ever launch),
+  copy/paste of a whole input combination between outputs, hover tooltips,
+  and English/Italian localization. It stays on screen while the game is
+  paused, behind the pause menu.
 
 Requirements
 ------------

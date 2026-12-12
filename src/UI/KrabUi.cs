@@ -58,7 +58,61 @@ namespace KRAB.UI
 		{
 			GameObject go = new GameObject(name, typeof(RectTransform));
 			go.transform.SetParent(parent, false);
+			// A camera-space canvas is drawn by a camera with a culling mask, so every
+			// object must sit on the layer its canvas was given.
+			go.layer = parent.gameObject.layer;
 			return go;
+		}
+
+		/// <summary>
+		/// Moves a root canvas out of the overlay and into KSP's own UI camera stack,
+		/// <paramref name="depthBehind"/> units behind the stock dialog canvas: above the
+		/// flight/editor UI, but under the pause menu and every other stock popup (an
+		/// overlay canvas is drawn after every camera, so on top of all of them).
+		/// Camera, sorting layer, order and GameObject layer are copied from the dialog
+		/// canvas at runtime; a larger plane distance puts this canvas behind it. Returns
+		/// false, leaving the canvas an overlay, if the stock canvas is missing or is not
+		/// camera-space. Call it before creating any child, so they inherit the layer.
+		/// </summary>
+		public static bool PlaceBehindDialogs(Canvas canvas, float depthBehind)
+		{
+			KSP.UI.UIMasterController master = KSP.UI.UIMasterController.Instance;
+			Canvas dialogs = master != null ? master.dialogCanvas : null;
+			if (dialogs == null)
+			{
+				return false;
+			}
+			Canvas root = dialogs.rootCanvas != null ? dialogs.rootCanvas : dialogs;
+			Camera camera = root.worldCamera;
+			if (root.renderMode != RenderMode.ScreenSpaceCamera || camera == null)
+			{
+				return false;
+			}
+
+			canvas.renderMode = RenderMode.ScreenSpaceCamera;
+			canvas.worldCamera = camera;
+			canvas.sortingLayerID = dialogs.sortingLayerID;
+			float distance = root.planeDistance + depthBehind;
+			if (distance < camera.farClipPlane)
+			{
+				canvas.sortingOrder = dialogs.sortingOrder;
+				canvas.planeDistance = distance;
+			}
+			else
+			{
+				// No room behind the dialogs: fall back on the sort order alone.
+				canvas.sortingOrder = dialogs.sortingOrder - 1;
+				canvas.planeDistance = root.planeDistance;
+			}
+			canvas.gameObject.layer = dialogs.gameObject.layer;
+			return true;
+		}
+
+		/// <summary>The camera that maps screen points onto this canvas: null for an overlay.</summary>
+		public static Camera EventCamera(Canvas canvas)
+		{
+			Canvas root = canvas.rootCanvas != null ? canvas.rootCanvas : canvas;
+			return root.renderMode == RenderMode.ScreenSpaceOverlay ? null : root.worldCamera;
 		}
 
 		public static Image Panel_(string name, Transform parent, Color color)
@@ -521,8 +575,12 @@ namespace KRAB.UI
 				RectTransform canvasRect = (RectTransform)canvas.transform;
 				Vector3[] corners = new Vector3[4];
 				anchor.GetWorldCorners(corners); // [0] = bottom-left
+				// World corners are screen pixels only on an overlay canvas: go through
+				// the canvas camera so a camera-space canvas lands in the same spot.
+				Camera camera = EventCamera(canvas);
+				Vector2 screenPoint = RectTransformUtility.WorldToScreenPoint(camera, corners[0]);
 				RectTransformUtility.ScreenPointToLocalPointInRectangle(
-					canvasRect, corners[0], null, out Vector2 localPoint);
+					canvasRect, screenPoint, camera, out Vector2 localPoint);
 
 				RectTransform popupRect = Bordered("Tooltip", canvasRect, Inset, Line);
 				popup = popupRect.gameObject;

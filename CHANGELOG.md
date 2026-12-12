@@ -1,5 +1,16 @@
 # Changelog
 
+## [Unreleased]
+
+### Changed
+
+- A reused signal is now a single ↗ row, edited only where it is defined; hover it to see its whole expression and its home tab.
+- The editor and curve windows stay visible and usable while the game is paused, behind the pause menu and other stock dialogs.
+
+### Fixed
+
+- Esc no longer opens the pause menu when it cancels a part pick.
+
 ## v0.5.5
 
 ### Changed

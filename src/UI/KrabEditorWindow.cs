@@ -28,6 +28,9 @@ namespace KRAB.UI
 		private const int MaxTreeDepth = 8;
 		private const int MaxUndo = 50;
 		private const string InputLockId = "KRAB_EDITOR_WINDOW";
+		// Plane-distance offset behind KSP's dialog canvas; the curve window uses a
+		// smaller one, so it stays in front of this window.
+		private const float CanvasDepthBehindDialogs = 2f;
 
 		private static KrabEditorWindow current;
 
@@ -129,6 +132,10 @@ namespace KRAB.UI
 		// Captured on mouse-down, confirmed on mouse-up (see HandlePartPicking).
 		private Part pendingPickPart;
 		private const string PickLockId = "KRAB_EDITOR_PICK";
+		// PauseMenu opens on PAUSE key-UP; an Esc that cancelled a pick keeps the
+		// pause menu locked until that key is released.
+		private const string EscLockId = "KRAB_EDITOR_ESC";
+		private bool holdingEscLock;
 
 		// Persistent highlight on the active output tab's tree. Two families, each with
 		// a direct/kinship (symmetry sibling) pair: Target = this output's bound part;
@@ -188,6 +195,7 @@ namespace KRAB.UI
 				lastWindowPosition = windowRect.anchoredPosition;
 			}
 			ClearPickerState();
+			ReleaseEscLock();
 			ClearAllPartHighlights();
 			KrabCurveWindow.CloseAny(); // a curve window points into this editor's graph — don't leave it floating
 			InputLockManager.RemoveControlLock(InputLockId);
@@ -196,7 +204,6 @@ namespace KRAB.UI
 			GameEvents.onHideUI.Remove(HandleHideUI);
 			GameEvents.onShowUI.Remove(HandleShowUI);
 			GameEvents.onGamePause.Remove(HandleGamePause);
-			GameEvents.onGameUnpause.Remove(HandleGameUnpause);
 			if (current == this)
 			{
 				current = null;
@@ -216,10 +223,7 @@ namespace KRAB.UI
 			UpdatePartHighlights();
 		}
 
-		// Independent flags: F2 and Esc can each be toggled on their own, the window
-		// stays hidden while either is active.
 		private bool hiddenByUI;
-		private bool hiddenByPause;
 
 		private void HandleHideUI()
 		{
@@ -233,26 +237,28 @@ namespace KRAB.UI
 			UpdateVisibility();
 		}
 
+		/// <summary>The window stays up under the pause menu, but a scene part-pick
+		/// cannot go on behind it: the scene is frozen and the prompt is covered.</summary>
 		private void HandleGamePause()
 		{
-			hiddenByPause = true;
-			UpdateVisibility();
-		}
-
-		private void HandleGameUnpause()
-		{
-			hiddenByPause = false;
-			UpdateVisibility();
+			if (pickingPart)
+			{
+				CancelPicker();
+			}
 		}
 
 		private void UpdateVisibility()
 		{
-			bool visible = !hiddenByUI && !hiddenByPause;
+			bool visible = !hiddenByUI;
 			if (!visible && pickingPart)
 			{
 				// A scene part-pick holds an input lock and needs the (now invisible)
 				// prompt to make sense of it — cancel rather than leave both stranded.
 				CancelPicker();
+			}
+			if (!visible)
+			{
+				ReleaseEscLock(); // no LateUpdate while inactive to release it later
 			}
 			gameObject.SetActive(visible);
 		}
@@ -472,17 +478,19 @@ namespace KRAB.UI
 		{
 			GameEvents.onGameSceneLoadRequested.Add(OnSceneChange);
 			GameEvents.onVesselChange.Add(OnActiveVesselChanged);
-			// Hide for F2 (hide UI) and Esc (pause menu), like every other KSP UI.
-			// Toggling gameObject.SetActive also stops Update/LateUpdate without tearing
-			// down state; re-showing needs no rebuild, Unity just resumes calling them.
+			// Hide for F2 (hide UI). Toggling gameObject.SetActive also stops
+			// Update/LateUpdate without tearing down state; re-showing needs no rebuild.
+			// The pause menu does not hide the window: it is drawn over it (see below).
 			GameEvents.onHideUI.Add(HandleHideUI);
 			GameEvents.onShowUI.Add(HandleShowUI);
 			GameEvents.onGamePause.Add(HandleGamePause);
-			GameEvents.onGameUnpause.Add(HandleGameUnpause);
 
 			Canvas canvas = gameObject.AddComponent<Canvas>();
+			// Overlay only as the fallback: behind KSP's dialogs the window stays up,
+			// visible and draggable, under the pause menu without covering it.
 			canvas.renderMode = RenderMode.ScreenSpaceOverlay;
 			canvas.sortingOrder = 900;
+			KrabUi.PlaceBehindDialogs(canvas, CanvasDepthBehindDialogs);
 			CanvasScaler scaler = gameObject.AddComponent<CanvasScaler>();
 			scaler.uiScaleMode = CanvasScaler.ScaleMode.ConstantPixelSize;
 			scaler.scaleFactor = GameSettings.UI_SCALE;
@@ -2225,6 +2233,17 @@ namespace KRAB.UI
 			SetCrewHatchInterface(true);
 		}
 
+		/// <summary>Runs from LateUpdate, after PauseMenu.Update has seen this
+		/// frame's key-up, so releasing on the key-up frame is already safe.</summary>
+		private void ReleaseEscLock()
+		{
+			if (holdingEscLock)
+			{
+				InputLockManager.RemoveControlLock(EscLockId);
+				holdingEscLock = false;
+			}
+		}
+
 		private void CancelPicker()
 		{
 			ClearPickerState();
@@ -2251,6 +2270,8 @@ namespace KRAB.UI
 			if (Input.GetKeyDown(KeyCode.Escape))
 			{
 				CancelPicker();
+				InputLockManager.SetControlLock(ControlTypes.PAUSE, EscLockId);
+				holdingEscLock = true;
 				return;
 			}
 
@@ -2815,6 +2836,10 @@ namespace KRAB.UI
 			{
 				Close();
 				return;
+			}
+			if (holdingEscLock && !Input.GetKey(KeyCode.Escape))
+			{
+				ReleaseEscLock();
 			}
 			if (pickingPart)
 			{
