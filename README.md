@@ -3,8 +3,6 @@
 [![CKAN](https://img.shields.io/badge/CKAN-indexed-3fa34d?labelColor=1b2130)](https://github.com/KSP-CKAN/CKAN-meta/tree/master/KRAB)
 [![Version](https://img.shields.io/github/v/release/Rjoande/KRAB?include_prereleases&label=version&labelColor=1b2130&color=f2a541)](https://github.com/Rjoande/KRAB/releases)
 
-# KRAB-9000 - Kerbal Routing & Axis Blender
-
 A Kerbal Space Program mod that extends the Breaking Ground KAL-1000 controller with a full node-graph mixer: blend player input, autopilot commands and live vessel telemetry — through sources, combinators, filters, curves and logic gates — into whatever a servo, engine, or control surface should be doing right now.
 
 Where the KAL-1000 plays back a hand-authored sequence, the KRAB-9000 *listens* continuously, every frame, and reacts.
