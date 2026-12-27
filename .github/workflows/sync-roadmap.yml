@@ -47,6 +47,11 @@ jobs:
           set -euo pipefail
           git fetch --depth=1 origin dev
           for f in $FILES; do
+            # a file not (yet) on dev is skipped, never deleted on the default branch
+            if ! git cat-file -e "origin/dev:$f" 2>/dev/null; then
+              echo "::warning::$f is not on dev: skipped."
+              continue
+            fi
             git show "origin/dev:$f" > "$f"
             git add -- "$f"
           done
