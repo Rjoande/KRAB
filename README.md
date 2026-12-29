@@ -1,10 +1,11 @@
-# KRAB-9000 - Kerbal Routing & Axis Blender
+![KRAB-9000](https://rjoande.github.io/headers/krab.jpg)
+
+[![CKAN](https://img.shields.io/badge/CKAN-indexed-3fa34d?labelColor=1b2130)](https://github.com/KSP-CKAN/CKAN-meta/tree/master/KRAB)
+[![Version](https://img.shields.io/github/v/release/Rjoande/KRAB?include_prereleases&label=version&labelColor=1b2130&color=f2a541)](https://github.com/Rjoande/KRAB/releases)
 
 A Kerbal Space Program mod that extends the Breaking Ground KAL-1000 controller with a full node-graph mixer: blend player input, autopilot commands and live vessel telemetry — through sources, combinators, filters, curves and logic gates — into whatever a servo, engine, or control surface should be doing right now.
 
 Where the KAL-1000 plays back a hand-authored sequence, the KRAB-9000 *listens* continuously, every frame, and reacts.
-
-![KRAB-9000 logo](docs/KRAB_logo_800.png)
 
 ## What it does
 
@@ -67,10 +68,17 @@ Please reproduce the problem in a fresh game session first, then quit KSP before
 
 ## License
 
-[MIT](LICENSE).
+| Material | License | Author |
+|---|---|---|
+| Code, configs and localization | [MIT](LICENSE) | Rjoande |
+| Editor icons | [CC BY-SA 4.0](GameData/KRAB/Textures/LICENSE.txt) | Rjoande |
+| Logos and promotional images (repository only) | [CC BY-SA 4.0](docs/LICENSE.txt) | Rjoande |
+| Part textures (repaint of the KAL-1000 ones from Breaking Ground) | [CC BY-NC-ND 4.0](GameData/KRAB/Parts/LICENSE.txt) | Rjoande |
+
+Kerbal Space Program, the Kerbals and all related characters, names, marks and settings belong to their respective owners. They appear here as fan content and are not covered by this license. This project is not affiliated with or endorsed by the owners of Kerbal Space Program.
 
 ## Credits
 
 Author: Rjoande. Built with the help of Claude Code.
 
-The KRAB-9000 reuses the stock KAL-1000 model (Breaking Ground DLC) with a custom retexture.
+The KRAB-9000 uses the stock KAL-1000 model, loaded from the Breaking Ground DLC and not included here, with a custom retexture.

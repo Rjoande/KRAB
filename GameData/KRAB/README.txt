@@ -139,12 +139,20 @@ uploading: a nickname is fine. Files are deleted once the issue is closed.
 License
 -------
 
-MIT. See LICENSE.txt.
+- Code, configs and localization: MIT. See LICENSE.txt.
+- Editor icons: CC BY-SA 4.0. See Textures/LICENSE.txt.
+- Part textures (repaint of the KAL-1000 ones from Breaking Ground):
+  CC BY-NC-ND 4.0. See Parts/LICENSE.txt.
+
+Kerbal Space Program, the Kerbals and all related characters, names, marks
+and settings belong to their respective owners. They appear here as fan
+content and are not covered by this license. This project is not affiliated
+with or endorsed by the owners of Kerbal Space Program.
 
 Credits
 -------
 
 Author: Rjoande. Built with the help of Claude Code.
 
-The KRAB-9000 reuses the stock KAL-1000 model (Breaking Ground DLC) with a
-custom retexture.
+The KRAB-9000 uses the stock KAL-1000 model, loaded from the Breaking Ground
+DLC and not included here, with a custom retexture.
