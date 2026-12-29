@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.5.7
+
+### Fixed
+
+- The KAL-1000 model is no longer bundled: it is loaded from Breaking Ground. Icons and part textures now state their own license terms.
+
 ## v0.5.6
 
 ### Changed
